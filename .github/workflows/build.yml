@@ -2,7 +2,12 @@ name: Build APK
 
 on:
   push:
+    branches: [main]
   workflow_dispatch:
+
+concurrency:
+  group: build
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -21,8 +26,9 @@ jobs:
 
       - name: Build debug APK
         run: |
+          set -o pipefail
           chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
+          ./gradlew assembleDebug --stacktrace 2>&1 | tee build.log
 
       - uses: actions/upload-artifact@v4
         with:
@@ -30,10 +36,21 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
 
       - name: Publish APK to Releases
-        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk Margin.apk
           gh release delete latest --yes --cleanup-tag || true
           gh release create latest Margin.apk --title "Margin (latest build)" --notes "Built from ${GITHUB_SHA::7}. Tap Margin.apk to download, then open it to install."
+
+      - name: Save build log on failure
+        if: failure()
+        run: |
+          { echo "Build of ${GITHUB_SHA}"; echo "=== errors ==="; grep -nE '^e: |error:|What went wrong|FAILED' build.log | head -200; echo "=== tail ==="; tail -n 400 build.log; } > log.txt || true
+          git config user.name "build-bot"
+          git config user.email "build-bot@users.noreply.github.com"
+          git checkout --orphan build-log
+          git rm -rf --cached . > /dev/null
+          git add -f log.txt
+          git commit -m "Build log for ${GITHUB_SHA::7}"
+          git push -f origin build-log
