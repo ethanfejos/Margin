@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -72,14 +73,15 @@ fun SettingsScreen(back: () -> Unit) {
         pendingImport = uri
     }
 
-    Scaffold(
+    GreenBackground(glowY = 0f) { Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title = { Text("Settings") },
                 navigationIcon = {
                     IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
             )
         },
     ) { pad ->
@@ -156,7 +158,7 @@ fun SettingsScreen(back: () -> Unit) {
             )
             Spacer(Modifier.height(32.dp))
         }
-    }
+    } }
 
     pendingImport?.let { uri ->
         AlertDialog(

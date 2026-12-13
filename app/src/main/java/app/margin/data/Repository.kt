@@ -60,7 +60,13 @@ object Repository {
 
     // ---------- Books ----------
 
-    fun addBook(title: String, author: String, coverUrl: String?, totalPages: Int?): String {
+    fun addBook(
+        title: String,
+        author: String,
+        coverUrl: String?,
+        totalPages: Int?,
+        status: BookStatus = BookStatus.READING,
+    ): String {
         val id = newId()
         update { d ->
             d.copy(
@@ -71,6 +77,7 @@ object Repository {
                         author = author.trim(),
                         coverUrl = coverUrl,
                         totalPages = totalPages,
+                        status = status,
                         addedAt = System.currentTimeMillis(),
                     )
                 ) + d.books
@@ -87,15 +94,14 @@ object Repository {
         it.copy(currentPage = page.coerceAtLeast(0), totalPages = totalPages)
     }
 
-    fun setFinished(id: String, finished: Boolean) = updateBook(id) {
-        if (finished) {
-            it.copy(
+    fun setStatus(id: String, status: BookStatus) = updateBook(id) {
+        when (status) {
+            BookStatus.FINISHED -> it.copy(
                 status = BookStatus.FINISHED,
                 finishedAt = System.currentTimeMillis(),
                 currentPage = it.totalPages ?: it.currentPage,
             )
-        } else {
-            it.copy(status = BookStatus.READING, finishedAt = null)
+            else -> it.copy(status = status, finishedAt = null)
         }
     }
 
@@ -147,6 +153,7 @@ object Repository {
 
     fun startTimer(bookId: String) {
         if (current.activeTimer?.bookId == bookId) return
+        if (current.book(bookId)?.status == BookStatus.WANT) setStatus(bookId, BookStatus.READING)
         if (current.activeTimer != null) stopTimer()
         val startedAt = System.currentTimeMillis()
         update { it.copy(activeTimer = ActiveTimer(bookId, startedAt)) }

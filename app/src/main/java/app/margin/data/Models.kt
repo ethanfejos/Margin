@@ -3,7 +3,7 @@ package app.margin.data
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class BookStatus { READING, FINISHED }
+enum class BookStatus { READING, FINISHED, WANT }
 
 @Serializable
 data class Book(
@@ -83,4 +83,8 @@ data class AppData(
             .sortedBy { it.dueAt }
 
     val aiReady: Boolean get() = settings.aiEnabled && settings.apiKey.isNotBlank()
+
+    fun totalReadingMillis(): Long = sessions.sumOf { it.end - it.start }
+
+    fun isDue(t: Thought, now: Long = System.currentTimeMillis()): Boolean = t.dueAt != null && t.dueAt <= now
 }

@@ -1,6 +1,7 @@
 package app.margin.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -9,46 +10,41 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.margin.data.Book
 import app.margin.data.BookStatus
@@ -57,17 +53,27 @@ import app.margin.data.Repository
 import app.margin.data.Srs
 import app.margin.data.Thought
 import app.margin.share.ShareCard
+import app.margin.ui.theme.TextHi
+import app.margin.ui.theme.TextLo
+import app.margin.ui.theme.TextMid
 import app.margin.ui.theme.ThoughtStyle
+import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BookScreen(bookId: String, back: () -> Unit, keep: () -> Unit) {
+fun BookScreen(
+    bookId: String,
+    back: () -> Unit,
+    keep: () -> Unit,
+    read: () -> Unit,
+    revisit: () -> Unit,
+) {
     val data by Repository.data.collectAsStateWithLifecycle()
     val book = data.book(bookId)
     LaunchedEffect(book == null) { if (book == null) back() }
     if (book == null) return
 
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val timer = data.activeTimer?.takeIf { it.bookId == bookId }
     val now = rememberTicker(timer != null)
     val readMillis = data.readingMillis(bookId) + (timer?.let { now - it.startedAt } ?: 0L)
@@ -79,97 +85,93 @@ fun BookScreen(bookId: String, back: () -> Unit, keep: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
     var openThought by remember { mutableStateOf<Thought?>(null) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {},
-                navigationIcon = {
-                    IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                },
-                actions = {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        if (book.status == BookStatus.READING) {
-                            DropdownMenuItem(text = { Text("Mark as finished") }, onClick = {
-                                menu = false
-                                if (timer != null) Repository.stopTimer()
-                                Repository.setFinished(bookId, true)
-                            })
-                        } else {
-                            DropdownMenuItem(text = { Text("Share finished card") }, onClick = {
-                                menu = false
-                                ShareCard.shareFinishedBook(context, book, thoughts.size, readMillis)
-                            })
-                            DropdownMenuItem(text = { Text("Move back to reading") }, onClick = {
-                                menu = false
-                                Repository.setFinished(bookId, false)
-                            })
-                        }
-                        DropdownMenuItem(text = { Text("Delete book") }, onClick = {
-                            menu = false
-                            confirmDelete = true
-                        })
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-            )
-        },
-    ) { pad ->
+    GreenBackground(glowY = 0.1f) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(pad),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxSize().statusBarsPadding(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 48.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Row(verticalAlignment = Alignment.Top) {
-                    Cover(book, 92.dp)
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(book.title, style = MaterialTheme.typography.headlineSmall)
-                        if (book.author.isNotBlank()) {
-                            Text(book.author, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    RoundButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onClick = back, size = 40.dp)
+                    Spacer(Modifier.weight(1f))
+                    Box {
+                        RoundButton(Icons.Filled.MoreVert, "More", onClick = { menu = true }, size = 40.dp)
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            if (book.status != BookStatus.FINISHED) {
+                                DropdownMenuItem(text = { Text("Mark as finished") }, onClick = {
+                                    menu = false
+                                    if (timer != null) Repository.stopTimer()
+                                    Repository.setStatus(bookId, BookStatus.FINISHED)
+                                })
+                            }
+                            if (book.status != BookStatus.READING) {
+                                DropdownMenuItem(text = { Text("Move to reading") }, onClick = {
+                                    menu = false
+                                    Repository.setStatus(bookId, BookStatus.READING)
+                                })
+                            }
+                            if (book.status != BookStatus.WANT) {
+                                DropdownMenuItem(text = { Text("Move to want to read") }, onClick = {
+                                    menu = false
+                                    if (timer != null) Repository.stopTimer()
+                                    Repository.setStatus(bookId, BookStatus.WANT)
+                                })
+                            }
+                            if (book.status == BookStatus.FINISHED) {
+                                DropdownMenuItem(text = { Text("Share finished card") }, onClick = {
+                                    menu = false
+                                    scope.launch { ShareCard.shareFinishedBook(context, book, thoughts.size, readMillis) }
+                                })
+                            }
+                            DropdownMenuItem(text = { Text("Delete book") }, onClick = {
+                                menu = false
+                                confirmDelete = true
+                            })
                         }
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            if (book.status == BookStatus.FINISHED) "Finished" else "Reading",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
                     }
                 }
             }
 
-            item { ProgressBlock(book, readMillis, thoughts.size) { editProgress = true } }
+            item {
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Cover(book, 118.dp)
+                    Spacer(Modifier.height(16.dp))
+                    Text(book.title, style = MaterialTheme.typography.headlineSmall, color = TextHi, textAlign = TextAlign.Center)
+                    if (book.author.isNotBlank()) {
+                        Text(book.author, style = MaterialTheme.typography.bodyMedium, color = TextMid, textAlign = TextAlign.Center)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Eyebrow(
+                        when (book.status) {
+                            BookStatus.READING -> "Reading"
+                            BookStatus.FINISHED -> "Finished"
+                            BookStatus.WANT -> "Want to read"
+                        }
+                    )
+                }
+            }
+
+            item { StatsCard(book, readMillis, thoughts.size) { editProgress = true } }
 
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (timer != null) {
-                        FilledTonalButton(onClick = { Repository.stopTimer() }, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Filled.Stop, null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Stop  ${formatDuration(now - timer.startedAt)}")
-                        }
-                    } else {
-                        OutlinedButton(onClick = { Repository.startTimer(bookId) }, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Filled.PlayArrow, null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Start reading")
-                        }
-                    }
-                    Button(onClick = keep, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Filled.Edit, null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Keep a thought")
-                    }
+                    LimeButton(
+                        if (timer != null) "Reading ${formatDuration(now - timer.startedAt)}" else "Read",
+                        onClick = read,
+                        icon = Icons.Filled.PlayArrow,
+                        modifier = Modifier.weight(1f),
+                    )
+                    GhostButton("Keep a thought", onClick = keep, icon = Icons.Filled.Add, modifier = Modifier.weight(1f))
                 }
             }
 
             if (thoughts.isEmpty()) {
                 item {
                     Text(
-                        "When something strikes you, keep it in one sentence. It'll come back tomorrow so you can see if it stuck.",
+                        "When something strikes you, keep it in one sentence and give it a name. It comes back tomorrow so you can see if it stuck.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = TextMid,
                         modifier = Modifier.padding(top = 12.dp),
                     )
                 }
@@ -177,23 +179,16 @@ fun BookScreen(bookId: String, back: () -> Unit, keep: () -> Unit) {
 
             byChapter.forEach { (chapter, list) ->
                 item(key = "ch-$chapter") {
-                    Text(
-                        chapter,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 14.dp),
-                    )
+                    Eyebrow(chapter, modifier = Modifier.padding(top = 16.dp))
                 }
                 items(list.sortedBy { it.createdAt }, key = { it.id }) { t ->
-                    ThoughtCard(t, now) { openThought = t }
+                    ThoughtCard(t, data.isDue(t, now), now, more = { openThought = t }, revisit = revisit)
                 }
             }
         }
     }
 
-    if (editProgress) {
-        ProgressDialog(book, dismiss = { editProgress = false })
-    }
+    if (editProgress) ProgressDialog(book, dismiss = { editProgress = false })
 
     if (confirmDelete) {
         AlertDialog(
@@ -215,79 +210,66 @@ fun BookScreen(bookId: String, back: () -> Unit, keep: () -> Unit) {
             thought = t,
             share = {
                 openThought = null
-                ShareCard.shareThought(context, t, book)
+                scope.launch { ShareCard.shareThought(context, t, book) }
             },
             dismiss = { openThought = null },
         )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ProgressBlock(book: Book, readMillis: Long, thoughtCount: Int, edit: () -> Unit) {
-    Card(
-        onClick = edit,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    ) {
-        Column(Modifier.fillMaxWidth().padding(16.dp)) {
-            Row {
-                Stat(formatReading(readMillis), "reading time", Modifier.weight(1f))
-                Stat("$thoughtCount", if (thoughtCount == 1) "thought kept" else "thoughts kept", Modifier.weight(1f))
-                val total = book.totalPages
-                Stat(
-                    if (total != null && total > 0) "${book.currentPage}/$total" else "${book.currentPage}",
-                    "pages",
-                    Modifier.weight(1f),
-                )
-            }
+private fun StatsCard(book: Book, readMillis: Long, thoughtCount: Int, edit: () -> Unit) {
+    GlassCard(onClick = edit, modifier = Modifier.fillMaxWidth()) {
+        Row {
+            Stat(formatReading(readMillis), "reading", Modifier.weight(1f))
+            Stat("$thoughtCount", if (thoughtCount == 1) "thought" else "thoughts", Modifier.weight(1f))
             val total = book.totalPages
-            if (total != null && total > 0) {
-                Spacer(Modifier.height(12.dp))
-                LinearProgressIndicator(
-                    progress = { (book.currentPage.toFloat() / total).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(5.dp),
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            Text("Tap to update your page", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Stat(
+                if (total != null && total > 0) "${book.currentPage}/$total" else "${book.currentPage}",
+                "pages",
+                Modifier.weight(1f),
+            )
         }
+        val total = book.totalPages
+        if (total != null && total > 0) {
+            Spacer(Modifier.height(14.dp))
+            ThinProgress((book.currentPage.toFloat() / total).coerceIn(0f, 1f))
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("Tap to update your page", fontSize = 11.sp, color = TextLo)
     }
 }
 
 @Composable
 private fun Stat(value: String, label: String, modifier: Modifier) {
     Column(modifier) {
-        Text(value, style = MaterialTheme.typography.titleLarge)
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.titleLarge, color = TextHi)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = TextMid)
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ThoughtCard(t: Thought, now: Long, onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    ) {
-        Column(Modifier.fillMaxWidth().padding(16.dp)) {
-            Text(t.text, style = ThoughtStyle)
-            Spacer(Modifier.height(10.dp))
-            Row {
+private fun ThoughtCard(t: Thought, due: Boolean, now: Long, more: () -> Unit, revisit: () -> Unit) {
+    GlassCard(Modifier.fillMaxWidth(), onClick = more) {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
                 if (t.anchor.isNotBlank()) {
-                    Text(
-                        t.anchor,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f),
-                    )
-                } else {
-                    Spacer(Modifier.weight(1f))
+                    AnchorTitle(t.anchor)
+                    Spacer(Modifier.height(8.dp))
                 }
-                Text(
-                    Srs.dueLabel(t, now),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Text(t.text, style = ThoughtStyle.copy(fontSize = 14.sp, lineHeight = 21.sp))
+            }
+            IconButton(onClick = more, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Filled.MoreHoriz, "More", tint = TextMid)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (due) {
+                DotLabel("Wants to come back", modifier = Modifier.weight(1f))
+                GhostButton("Revisit", onClick = revisit, height = 32.dp)
+            } else {
+                Eyebrow(Srs.dueLabel(t, now))
             }
         }
     }
@@ -349,25 +331,25 @@ private fun ThoughtDialog(thought: Thought, share: () -> Unit, dismiss: () -> Un
 
     AlertDialog(
         onDismissRequest = dismiss,
-        title = { Text(if (editing) "Edit thought" else thought.chapter.ifBlank { "Thought" }) },
+        title = {
+            Text(if (editing) "Edit thought" else thought.anchor.ifBlank { thought.chapter.ifBlank { "Thought" } })
+        },
         text = {
             if (editing) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(chapter, { chapter = it }, label = { Text("Chapter") }, singleLine = true)
+                    OutlinedTextField(anchor, { anchor = it }, label = { Text("Name (anchor)") }, singleLine = true)
                     OutlinedTextField(text, { text = it }, label = { Text("Thought") }, minLines = 3)
-                    OutlinedTextField(anchor, { anchor = it }, label = { Text("Anchor") }, singleLine = true)
+                    OutlinedTextField(chapter, { chapter = it }, label = { Text("Chapter") }, singleLine = true)
                 }
             } else {
                 Column {
-                    Text(thought.text, style = ThoughtStyle)
+                    Text(thought.text, style = ThoughtStyle.copy(color = TextHi))
                     Spacer(Modifier.height(12.dp))
-                    if (thought.anchor.isNotBlank()) {
-                        Text("Anchor: ${thought.anchor}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                    }
+                    if (thought.chapter.isNotBlank()) Eyebrow(thought.chapter)
                     Text(
                         "${Srs.stageLabel(thought)} · ${Srs.dueLabel(thought)} · reviewed ${thought.reviews}×",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = TextMid,
                     )
                 }
             }
@@ -375,7 +357,7 @@ private fun ThoughtDialog(thought: Thought, share: () -> Unit, dismiss: () -> Un
         confirmButton = {
             if (editing) {
                 TextButton(onClick = {
-                    Repository.editThought(thought.id, chapter, text, anchor)
+                    Repository.editThought(thought.id, normaliseChapter(chapter), text, anchor)
                     dismiss()
                 }, enabled = text.isNotBlank()) { Text("Save") }
             } else {

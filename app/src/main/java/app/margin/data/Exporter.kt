@@ -21,10 +21,10 @@ object Exporter {
             appendLine("## ${book.title}")
             if (book.author.isNotBlank()) appendLine("*${book.author}*")
             val mins = d.readingMillis(book.id) / 60_000
-            val status = if (book.status == BookStatus.FINISHED && book.finishedAt != null) {
-                "Finished ${date(book.finishedAt)}"
-            } else {
-                "Reading"
+            val status = when {
+                book.status == BookStatus.FINISHED && book.finishedAt != null -> "Finished ${date(book.finishedAt)}"
+                book.status == BookStatus.WANT -> "Want to read"
+                else -> "Reading"
             }
             appendLine()
             appendLine("$status · ${formatMinutes(mins)} read · ${thoughts.size} thoughts")

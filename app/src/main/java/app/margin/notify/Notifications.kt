@@ -70,6 +70,7 @@ object Notifications {
         )
         val n = NotificationCompat.Builder(context, CHANNEL_TIMER)
             .setSmallIcon(R.drawable.ic_notification)
+            .setColor(0xFF3B7A55.toInt())
             .setContentTitle("Reading ${book.title}")
             .setContentText(book.author.ifBlank { "Reading timer running" })
             .setWhen(startedAt)
@@ -79,7 +80,7 @@ object Notifications {
             .setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
-            .setContentIntent(openApp(context, "book/${book.id}"))
+            .setContentIntent(openApp(context, "session/${book.id}"))
             .addAction(0, "Stop", stop)
             .build()
         try {

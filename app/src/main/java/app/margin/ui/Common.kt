@@ -39,12 +39,12 @@ import kotlinx.coroutines.delay
 @Composable
 fun Cover(book: Book, width: Dp, modifier: Modifier = Modifier) {
     val height = width * 1.5f
-    val shape = RoundedCornerShape(6.dp)
+    val shape = RoundedCornerShape(4.dp)
     Box(
         modifier
             .size(width, height)
             .clip(shape)
-            .background(MaterialTheme.colorScheme.primaryContainer),
+            .background(androidx.compose.ui.graphics.Color(0xFF1E3F2F)),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -54,7 +54,7 @@ fun Cover(book: Book, width: Dp, modifier: Modifier = Modifier) {
                 fontFamily = FontFamily.Serif,
                 fontSize = (width.value / 7f).coerceIn(9f, 16f).sp,
             ),
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            color = app.margin.ui.theme.TextMid,
             textAlign = TextAlign.Center,
             maxLines = 4,
             overflow = TextOverflow.Ellipsis,

@@ -1,85 +1,79 @@
 package app.margin.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
-val Paper = Color(0xFFF6F1E7)
-val Ink = Color(0xFF2B2620)
-val Rust = Color(0xFF9A4A2F)
-val Muted = Color(0xFF7A6F62)
+// Forest-green night palette with a pale lime accent.
+val Bg0 = Color(0xFF041A14)
+val Bg1 = Color(0xFF0A2A1F)
+val Glow = Color(0xFF3B7A55)
+val Card = Color(0x10FFFFFF)
+val CardBorder = Color(0x17FFFFFF)
+val TextHi = Color(0xFFEEF1E8)
+val TextMid = Color(0xFFA9B8AE)
+val TextLo = Color(0xFF718679)
+val Lime = Color(0xFFD7E6A3)
+val OnLime = Color(0xFF10241A)
+val Dot = Color(0xFF9BD8A6)
+val Danger = Color(0xFFE8A598)
 
-private val Light = lightColorScheme(
-    primary = Rust,
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFF1DDD2),
-    onPrimaryContainer = Color(0xFF3B1408),
-    secondary = Color(0xFF5E6B4E),
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE3E8D6),
-    onSecondaryContainer = Color(0xFF1B2410),
-    background = Paper,
-    onBackground = Ink,
-    surface = Paper,
-    onSurface = Ink,
-    surfaceVariant = Color(0xFFEAE2D4),
-    onSurfaceVariant = Muted,
-    surfaceContainer = Color(0xFFEFE8DB),
-    surfaceContainerHigh = Color(0xFFE9E1D2),
-    surfaceContainerLow = Color(0xFFF2ECE1),
-    outline = Color(0xFFCFC4B2),
-    outlineVariant = Color(0xFFDDD3C3),
+private val Scheme = darkColorScheme(
+    primary = Lime,
+    onPrimary = OnLime,
+    primaryContainer = Color(0xFF2C4A33),
+    onPrimaryContainer = Lime,
+    secondary = Dot,
+    onSecondary = OnLime,
+    secondaryContainer = Color(0xFF1C3B2C),
+    onSecondaryContainer = TextHi,
+    tertiary = Lime,
+    background = Bg0,
+    onBackground = TextHi,
+    surface = Color(0xFF0C281E),
+    onSurface = TextHi,
+    surfaceVariant = Color(0xFF173828),
+    onSurfaceVariant = TextMid,
+    surfaceContainerLowest = Bg0,
+    surfaceContainerLow = Color(0xFF0B261C),
+    surfaceContainer = Color(0xFF0F2D22),
+    surfaceContainerHigh = Color(0xFF133427),
+    surfaceContainerHighest = Color(0xFF173B2C),
+    outline = Color(0x40FFFFFF),
+    outlineVariant = Color(0x22FFFFFF),
+    error = Danger,
+    onError = OnLime,
 )
 
-private val Dark = darkColorScheme(
-    primary = Color(0xFFE6A58C),
-    onPrimary = Color(0xFF4A1A0B),
-    primaryContainer = Color(0xFF6E3020),
-    onPrimaryContainer = Color(0xFFFFDBCF),
-    secondary = Color(0xFFC3CCB0),
-    onSecondary = Color(0xFF2D3622),
-    secondaryContainer = Color(0xFF434D37),
-    onSecondaryContainer = Color(0xFFDFE8CB),
-    background = Color(0xFF1C1915),
-    onBackground = Color(0xFFEDE5D8),
-    surface = Color(0xFF1C1915),
-    onSurface = Color(0xFFEDE5D8),
-    surfaceVariant = Color(0xFF3A342C),
-    onSurfaceVariant = Color(0xFFC2B7A6),
-    surfaceContainer = Color(0xFF26221D),
-    surfaceContainerHigh = Color(0xFF302B25),
-    surfaceContainerLow = Color(0xFF221F1A),
-    outline = Color(0xFF6B6257),
-    outlineVariant = Color(0xFF4A433A),
-)
-
+private val Sans = FontFamily.SansSerif
 private val base = Typography()
 
 private val Type = Typography(
-    displaySmall = base.displaySmall.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold),
-    headlineMedium = base.headlineMedium.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold),
-    headlineSmall = base.headlineSmall.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold),
-    titleLarge = base.titleLarge.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold),
-    titleMedium = base.titleMedium.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold),
-    bodyLarge = base.bodyLarge.copy(fontSize = 17.sp, lineHeight = 26.sp),
+    displayLarge = base.displayLarge.copy(fontFamily = Sans, fontWeight = FontWeight.Bold, letterSpacing = (-0.03).em),
+    displayMedium = base.displayMedium.copy(fontFamily = Sans, fontWeight = FontWeight.Bold, letterSpacing = (-0.03).em),
+    displaySmall = base.displaySmall.copy(fontFamily = Sans, fontWeight = FontWeight.Bold, letterSpacing = (-0.03).em),
+    headlineLarge = base.headlineLarge.copy(fontFamily = Sans, fontWeight = FontWeight.Bold, letterSpacing = (-0.02).em),
+    headlineMedium = base.headlineMedium.copy(fontFamily = Sans, fontWeight = FontWeight.Bold, letterSpacing = (-0.02).em),
+    headlineSmall = base.headlineSmall.copy(fontFamily = Sans, fontWeight = FontWeight.Bold, letterSpacing = (-0.02).em),
+    titleLarge = base.titleLarge.copy(fontFamily = Sans, fontWeight = FontWeight.Bold, letterSpacing = (-0.01).em),
+    titleMedium = base.titleMedium.copy(fontFamily = Sans, fontWeight = FontWeight.SemiBold),
+    titleSmall = base.titleSmall.copy(fontFamily = Sans, fontWeight = FontWeight.SemiBold),
+    bodyLarge = base.bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp),
+    bodyMedium = base.bodyMedium.copy(fontSize = 14.sp, lineHeight = 21.sp),
+    labelSmall = base.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.14.em),
 )
 
-/** Serif style for the reader's own words. */
-val ThoughtStyle = TextStyle(fontFamily = FontFamily.Serif, fontSize = 19.sp, lineHeight = 28.sp)
+/** The reader's own words. */
+val ThoughtStyle = TextStyle(fontFamily = Sans, fontSize = 16.sp, lineHeight = 24.sp, color = TextMid)
 
 @Composable
 fun MarginTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) Dark else Light,
-        typography = Type,
-        content = content,
-    )
+    MaterialTheme(colorScheme = Scheme, typography = Type, content = content)
 }
