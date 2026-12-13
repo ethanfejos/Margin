@@ -17,6 +17,16 @@ android {
         versionName = "1.0"
     }
 
+    // Fixed signing key so every GitHub build can install over the previous one.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("margin-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
