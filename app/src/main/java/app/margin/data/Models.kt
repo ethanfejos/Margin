@@ -16,7 +16,33 @@ data class Book(
     val status: BookStatus = BookStatus.READING,
     val addedAt: Long,
     val finishedAt: Long? = null,
+    /** Multi-volume set this book belongs to, and its volume number in it. */
+    val setId: String? = null,
+    val volume: Int? = null,
 )
+
+/** A named shelf of books, like a folder. A book can sit on several shelves. */
+@Serializable
+data class Shelf(
+    val id: String,
+    val name: String,
+    val bookIds: List<String> = emptyList(),
+    val createdAt: Long,
+    /** "added", "title", "author" or "colour". */
+    val sort: String = "added",
+)
+
+/** A multi-volume work, such as Reformed Dogmatics I-IV. Volumes are Books with this setId. */
+@Serializable
+data class BookSet(
+    val id: String,
+    val title: String,
+    val author: String,
+    val createdAt: Long,
+)
+
+@Serializable
+enum class Sound { NONE, RAIN, FIRE, LIBRARY }
 
 /**
  * One sentence the reader chose to keep.
@@ -60,6 +86,8 @@ data class Settings(
     val apiKey: String = "",
     val aiEnabled: Boolean = false,
     val remindersOn: Boolean = true,
+    val sound: Sound = Sound.NONE,
+    val soundVolume: Float = 0.6f,
 )
 
 @Serializable
@@ -69,7 +97,22 @@ data class AppData(
     val sessions: List<ReadingSession> = emptyList(),
     val activeTimer: ActiveTimer? = null,
     val settings: Settings = Settings(),
+    val shelves: List<Shelf> = emptyList(),
+    val sets: List<BookSet> = emptyList(),
+    /** Want-to-read books in the order the reader plans to read them. */
+    val upNext: List<String> = emptyList(),
 ) {
+    fun shelf(id: String): Shelf? = shelves.firstOrNull { it.id == id }
+
+    fun shelvesFor(bookId: String): List<Shelf> = shelves.filter { bookId in it.bookIds }
+
+    fun set(id: String): BookSet? = sets.firstOrNull { it.id == id }
+
+    fun volumes(setId: String): List<Book> =
+        books.filter { it.setId == setId }.sortedWith(compareBy<Book> { it.volume ?: Int.MAX_VALUE }.thenBy { it.title })
+
+    fun upNextBooks(): List<Book> = upNext.mapNotNull { id -> book(id)?.takeIf { it.status == BookStatus.WANT } }
+
     fun book(id: String): Book? = books.firstOrNull { it.id == id }
 
     fun thoughtsFor(bookId: String): List<Thought> =

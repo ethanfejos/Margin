@@ -102,6 +102,22 @@ fun SettingsScreen(back: () -> Unit) {
             )
 
             HorizontalDivider()
+            Section("Background sound")
+            Text(
+                "Plays during a reading session and pauses with the timer. Choose it on the session screen.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Volume", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(end = 16.dp))
+                androidx.compose.material3.Slider(
+                    value = data.settings.soundVolume,
+                    onValueChange = { Repository.setSoundVolume(it) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            HorizontalDivider()
             Section("AI help (optional)")
             Text(
                 "With your own Anthropic API key, Claude can tidy a kept thought and suggest an anchor, " +

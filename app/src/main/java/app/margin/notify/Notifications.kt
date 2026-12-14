@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit
 object Notifications {
     private const val CHANNEL_TIMER = "timer"
     private const val CHANNEL_REVISIT = "revisit"
-    private const val ID_TIMER = 1
+    const val ID_TIMER = 1
     private const val ID_REVISIT = 2
     private const val WORK_REMINDER = "daily-revisit-reminder"
 
@@ -63,16 +63,23 @@ object Notifications {
 
     fun showTimer(context: Context, book: Book, startedAt: Long) {
         if (!canPost(context)) return
+        try {
+            NotificationManagerCompat.from(context).notify(ID_TIMER, buildTimer(context, book, startedAt))
+        } catch (_: SecurityException) {
+        }
+    }
+
+    fun buildTimer(context: Context, book: Book, startedAt: Long, sound: String? = null): android.app.Notification {
         val stop = PendingIntent.getBroadcast(
             context, 0,
             Intent(context, TimerActionReceiver::class.java).setAction(TimerActionReceiver.ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val n = NotificationCompat.Builder(context, CHANNEL_TIMER)
+        return NotificationCompat.Builder(context, CHANNEL_TIMER)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(0xFF3B7A55.toInt())
             .setContentTitle("Reading ${book.title}")
-            .setContentText(book.author.ifBlank { "Reading timer running" })
+            .setContentText(listOfNotNull(book.author.ifBlank { null }, sound).joinToString(" · ").ifBlank { "Reading timer running" })
             .setWhen(startedAt)
             .setShowWhen(true)
             .setUsesChronometer(true)
@@ -83,10 +90,6 @@ object Notifications {
             .setContentIntent(openApp(context, "session/${book.id}"))
             .addAction(0, "Stop", stop)
             .build()
-        try {
-            NotificationManagerCompat.from(context).notify(ID_TIMER, n)
-        } catch (_: SecurityException) {
-        }
     }
 
     fun cancelTimer(context: Context) {

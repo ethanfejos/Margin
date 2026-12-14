@@ -119,6 +119,9 @@ fun SessionScreen(bookId: String, back: () -> Unit, keep: () -> Unit) {
             )
             Spacer(Modifier.weight(1.3f))
 
+            SoundPicker(data.settings.sound)
+            Spacer(Modifier.height(16.dp))
+
             Row(
                 Modifier.fillMaxWidth().padding(bottom = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -140,6 +143,29 @@ fun SessionScreen(bookId: String, back: () -> Unit, keep: () -> Unit) {
                     size = 52.dp,
                 )
             }
+        }
+    }
+}
+
+
+/** Background sound for the session. It plays only while the timer runs. */
+@Composable
+private fun SoundPicker(current: app.margin.data.Sound) {
+    val options = listOf(
+        app.margin.data.Sound.NONE to "Silence",
+        app.margin.data.Sound.RAIN to "Rain",
+        app.margin.data.Sound.FIRE to "Fireplace",
+        app.margin.data.Sound.LIBRARY to "Library",
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        options.forEach { (sound, label) ->
+            val on = sound == current
+            Pill(
+                label,
+                if (on) app.margin.ui.theme.Lime else androidx.compose.ui.graphics.Color(0x1CFFFFFF),
+                if (on) app.margin.ui.theme.OnLime else TextHi,
+                onClick = { Repository.setSound(sound) },
+            )
         }
     }
 }

@@ -306,3 +306,99 @@ fun FloatingNav(selected: Tab, onSelect: (Tab) -> Unit, onAdd: () -> Unit, modif
         ) { Icon(Icons.Filled.Add, "Add book", tint = TextHi) }
     }
 }
+
+// ---------------- Tags, links and small controls ----------------
+
+/** Thought text with #tags and [[links]] in lime. */
+fun taggedText(text: String): androidx.compose.ui.text.AnnotatedString = buildAnnotatedString {
+    append(text)
+    app.margin.data.Tags.tagRanges(text).forEach {
+        addStyle(SpanStyle(color = Lime), it.first, it.last + 1)
+    }
+    app.margin.data.Tags.linkRanges(text).forEach {
+        addStyle(SpanStyle(color = Lime, textDecoration = TextDecoration.Underline), it.first, it.last + 1)
+    }
+}
+
+/** Colours #tags and [[links]] while typing. */
+object TagHighlight : androidx.compose.ui.text.input.VisualTransformation {
+    override fun filter(text: androidx.compose.ui.text.AnnotatedString): androidx.compose.ui.text.input.TransformedText =
+        androidx.compose.ui.text.input.TransformedText(taggedText(text.text), androidx.compose.ui.text.input.OffsetMapping.Identity)
+}
+
+@Composable
+fun ThoughtText(text: String, modifier: Modifier = Modifier, style: androidx.compose.ui.text.TextStyle = app.margin.ui.theme.ThoughtStyle) {
+    Text(taggedText(text), modifier = modifier, style = style)
+}
+
+@Composable
+fun TagChip(tag: String, onClick: (() -> Unit)? = null) {
+    Text(
+        "#$tag",
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = Lime,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(Lime.copy(alpha = 0.12f))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+    )
+}
+
+/** Small pill, e.g. a shelf name or a linked thought. */
+@Composable
+fun Pill(
+    text: String,
+    background: Color,
+    color: Color,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = color,
+        maxLines = 1,
+        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        modifier = modifier
+            .clip(CircleShape)
+            .background(background)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+    )
+}
+
+/** Pill-shaped segmented switch, e.g. Books / Shelves / Tags. */
+@Composable
+fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .clip(CircleShape)
+            .background(Card)
+            .border(1.dp, CardBorder, CircleShape)
+            .padding(4.dp),
+    ) {
+        options.forEachIndexed { i, label ->
+            val on = i == selected
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(36.dp)
+                    .clip(CircleShape)
+                    .background(if (on) Lime else Color.Transparent)
+                    .clickable { onSelect(i) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    fontSize = 13.sp,
+                    fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
+                    color = if (on) OnLime else TextMid,
+                )
+            }
+        }
+    }
+}

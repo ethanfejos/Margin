@@ -34,6 +34,7 @@ object ClaudeClient {
             You help a reader keep one thought from a book they are reading.
             Rewrite their note as one clean, faithful sentence in their own voice. Fix grammar and
             filler from speech, but do not add ideas, quotes or facts that are not in the note.
+            Keep every #tag and every [[link]] exactly as written.
             Then suggest an anchor: 2 to 5 words naming the idea, which will later be shown on its own
             as a memory cue, so it must not give the whole thought away.
             Reply with JSON only: {"thought": "...", "anchor": "..."}

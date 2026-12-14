@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -65,6 +66,7 @@ fun PlainField(
     minLines: Int = 1,
     enabled: Boolean = true,
     keyboardOptions: KeyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+    visualTransformation: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
 ) {
     BasicTextField(
         value = value,
@@ -76,6 +78,7 @@ fun PlainField(
         textStyle = style,
         cursorBrush = SolidColor(Lime),
         keyboardOptions = keyboardOptions,
+        visualTransformation = visualTransformation,
         decorationBox = { inner ->
             Box {
                 if (value.isEmpty()) {
@@ -191,11 +194,13 @@ fun KeepScreen(bookId: String, back: () -> Unit) {
                     minLines = 4,
                     style = ThoughtStyle.copy(color = TextHi, fontSize = 17.sp, lineHeight = 26.sp),
                     modifier = Modifier.fillMaxWidth(),
+                    visualTransformation = TagHighlight,
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     RoundButton(Icons.Filled.Mic, "Speak", onClick = voice, size = 40.dp)
                 }
             }
+            TagAndLinkHelper(text, data.thoughts) { text = it }
             Text(
                 "Only the name shows when it comes back. Back tomorrow, then in 3 days, a week, 3 weeks and 2 months.",
                 style = MaterialTheme.typography.bodySmall,
@@ -253,4 +258,70 @@ fun KeepScreen(bookId: String, back: () -> Unit) {
             Spacer(Modifier.height(24.dp))
         }
     }
+}
+
+
+/** Suggests tags while you type #, thoughts to link while you type [[, and your common tags otherwise. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun TagAndLinkHelper(text: String, thoughts: List<app.margin.data.Thought>, setText: (String) -> Unit) {
+    val linkQuery = app.margin.data.Tags.openLinkQuery(text)
+    val tagQuery = if (linkQuery == null) app.margin.data.Tags.openTagQuery(text) else null
+    val counts = remember(thoughts) { app.margin.data.Tags.counts(thoughts) }
+    val allTags = counts.entries.sortedByDescending { it.value }.map { it.key }
+
+    if (linkQuery != null) {
+        val q = linkQuery.trim().lowercase()
+        val matches = thoughts.filter { it.anchor.isNotBlank() && it.anchor.lowercase().contains(q) }
+            .sortedByDescending { it.createdAt }.take(6)
+        Eyebrow("Link to a thought")
+        GlassCard(Modifier.fillMaxWidth(), padding = 4.dp) {
+            if (matches.isEmpty()) {
+                Text(
+                    "No thought named like that yet. Finish with ]] to link it anyway.",
+                    fontSize = 13.sp, color = TextMid, modifier = Modifier.padding(12.dp),
+                )
+            }
+            matches.forEach { t ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { setText(text.dropLast(linkQuery.length) + t.anchor + "]] ") }
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(t.anchor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.weight(1f), maxLines = 1)
+                    Text(app.margin.data.Repository.current.book(t.bookId)?.title.orEmpty(), fontSize = 12.sp, color = TextLo, maxLines = 1)
+                }
+            }
+        }
+        return
+    }
+
+    val shown = if (tagQuery != null) {
+        allTags.filter { it.contains(tagQuery.lowercase()) && it != tagQuery.lowercase() }.take(10)
+    } else {
+        allTags.take(10)
+    }
+    Eyebrow(if (tagQuery != null) "Matching tags" else "Your tags")
+    if (shown.isNotEmpty()) {
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            shown.forEach { tag ->
+                TagChip(tag) {
+                    setText(
+                        if (tagQuery != null) text.dropLast(tagQuery.length) + tag + " "
+                        else text.trimEnd() + (if (text.isBlank()) "#" else " #") + tag + " "
+                    )
+                }
+            }
+        }
+    }
+    Text(
+        "Type # to tag, with / for nested tags like #covenant/grace. Type [[ to link to another thought.",
+        style = MaterialTheme.typography.bodySmall,
+        color = TextMid,
+    )
 }

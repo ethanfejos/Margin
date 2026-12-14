@@ -2,6 +2,7 @@ package app.margin.data
 
 import android.content.Context
 import app.margin.notify.Notifications
+import app.margin.notify.SoundService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -80,7 +81,8 @@ object Repository {
                         status = status,
                         addedAt = System.currentTimeMillis(),
                     )
-                ) + d.books
+                ) + d.books,
+                upNext = if (status == BookStatus.WANT) d.upNext + id else d.upNext,
             )
         }
         return id
@@ -94,26 +96,111 @@ object Repository {
         it.copy(currentPage = page.coerceAtLeast(0), totalPages = totalPages)
     }
 
-    fun setStatus(id: String, status: BookStatus) = updateBook(id) {
-        when (status) {
-            BookStatus.FINISHED -> it.copy(
-                status = BookStatus.FINISHED,
-                finishedAt = System.currentTimeMillis(),
-                currentPage = it.totalPages ?: it.currentPage,
-            )
-            else -> it.copy(status = status, finishedAt = null)
-        }
+    fun setStatus(id: String, status: BookStatus) = update { d ->
+        d.copy(
+            books = d.books.map {
+                if (it.id != id) it else when (status) {
+                    BookStatus.FINISHED -> it.copy(
+                        status = BookStatus.FINISHED,
+                        finishedAt = System.currentTimeMillis(),
+                        currentPage = it.totalPages ?: it.currentPage,
+                    )
+                    else -> it.copy(status = status, finishedAt = null)
+                }
+            },
+            upNext = when {
+                status == BookStatus.WANT && id !in d.upNext -> d.upNext + id
+                status != BookStatus.WANT -> d.upNext - id
+                else -> d.upNext
+            },
+        )
     }
 
     fun deleteBook(id: String) {
         if (current.activeTimer?.bookId == id) stopTimer()
         update { d ->
+            val books = d.books.filterNot { it.id == id }
             d.copy(
-                books = d.books.filterNot { it.id == id },
+                books = books,
                 thoughts = d.thoughts.filterNot { it.bookId == id },
                 sessions = d.sessions.filterNot { it.bookId == id },
+                shelves = d.shelves.map { it.copy(bookIds = it.bookIds - id) },
+                upNext = d.upNext - id,
+                sets = d.sets.filter { set -> books.any { it.setId == set.id } },
             )
         }
+    }
+
+    // ---------- Up next ----------
+
+    fun reorderUpNext(ids: List<String>) = update { d -> d.copy(upNext = ids) }
+
+    // ---------- Shelves ----------
+
+    fun createShelf(name: String, bookIds: List<String> = emptyList()): String {
+        val id = newId()
+        update { d ->
+            d.copy(shelves = d.shelves + Shelf(id, name.trim(), bookIds.distinct(), System.currentTimeMillis()))
+        }
+        return id
+    }
+
+    private fun updateShelf(id: String, change: (Shelf) -> Shelf) = update { d ->
+        d.copy(shelves = d.shelves.map { if (it.id == id) change(it) else it })
+    }
+
+    fun renameShelf(id: String, name: String) = updateShelf(id) { it.copy(name = name.trim()) }
+
+    fun setShelfSort(id: String, sort: String) = updateShelf(id) { it.copy(sort = sort) }
+
+    fun setShelfBooks(id: String, bookIds: List<String>) = updateShelf(id) { it.copy(bookIds = bookIds.distinct()) }
+
+    fun addToShelf(id: String, bookIds: List<String>) = updateShelf(id) { s ->
+        s.copy(bookIds = s.bookIds + bookIds.filterNot { it in s.bookIds })
+    }
+
+    fun removeFromShelf(id: String, bookId: String) = updateShelf(id) { it.copy(bookIds = it.bookIds - bookId) }
+
+    fun deleteShelf(id: String) = update { d -> d.copy(shelves = d.shelves.filterNot { it.id == id }) }
+
+    /** Puts a book on exactly these shelves. */
+    fun setBookShelves(bookId: String, shelfIds: Set<String>) = update { d ->
+        d.copy(shelves = d.shelves.map { s ->
+            val has = bookId in s.bookIds
+            val want = s.id in shelfIds
+            when {
+                want && !has -> s.copy(bookIds = s.bookIds + bookId)
+                !want && has -> s.copy(bookIds = s.bookIds - bookId)
+                else -> s
+            }
+        })
+    }
+
+    // ---------- Multi-volume sets ----------
+
+    fun createSet(title: String, author: String): String {
+        val id = newId()
+        update { d -> d.copy(sets = d.sets + BookSet(id, title.trim(), author.trim(), System.currentTimeMillis())) }
+        return id
+    }
+
+    fun renameSet(id: String, title: String, author: String) = update { d ->
+        d.copy(sets = d.sets.map { if (it.id == id) it.copy(title = title.trim(), author = author.trim()) else it })
+    }
+
+    /** Puts a book in a set as a given volume, or takes it out with setId = null. Empty sets are removed. */
+    fun setBookSet(bookId: String, setId: String?, volume: Int?) = update { d ->
+        val books = d.books.map {
+            if (it.id == bookId) it.copy(setId = setId, volume = if (setId == null) null else volume) else it
+        }
+        d.copy(books = books, sets = d.sets.filter { set -> books.any { it.setId == set.id } })
+    }
+
+    fun deleteSet(id: String) = update { d ->
+        d.copy(
+            books = d.books.map { if (it.setId == id) it.copy(setId = null, volume = null) else it },
+            sets = d.sets.filterNot { it.id == id },
+        )
     }
 
     // ---------- Thoughts ----------
@@ -158,6 +245,7 @@ object Repository {
         val startedAt = System.currentTimeMillis()
         update { it.copy(activeTimer = ActiveTimer(bookId, startedAt)) }
         current.book(bookId)?.let { Notifications.showTimer(appContext, it, startedAt) }
+        SoundService.sync(appContext)
     }
 
     fun stopTimer() {
@@ -171,7 +259,17 @@ object Repository {
             )
         }
         Notifications.cancelTimer(appContext)
+        SoundService.sync(appContext)
     }
+
+    // ---------- Background sound ----------
+
+    fun setSound(sound: Sound) {
+        update { d -> d.copy(settings = d.settings.copy(sound = sound)) }
+        SoundService.sync(appContext)
+    }
+
+    fun setSoundVolume(v: Float) = update { d -> d.copy(settings = d.settings.copy(soundVolume = v.coerceIn(0f, 1f))) }
 
     // ---------- Settings & backup ----------
 
@@ -182,6 +280,7 @@ object Repository {
         val incoming = json.decodeFromString(AppData.serializer(), text)
         Notifications.cancelTimer(appContext)
         update { d -> incoming.copy(settings = d.settings, activeTimer = null) }
+        SoundService.sync(appContext)
         incoming.thoughts.size
     }
 }

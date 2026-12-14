@@ -57,6 +57,7 @@ import app.margin.data.AppData
 import app.margin.data.Book
 import app.margin.data.BookStatus
 import app.margin.data.Repository
+import app.margin.data.Stats
 import app.margin.ui.theme.Dot
 import app.margin.ui.theme.Lime
 import app.margin.ui.theme.OnLime
@@ -75,6 +76,10 @@ fun MainScreen(
     addBook: () -> Unit,
     revisit: () -> Unit,
     settings: () -> Unit,
+    openShelf: (String) -> Unit,
+    openTag: (String) -> Unit,
+    openGraph: () -> Unit,
+    openLog: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     val data by Repository.data.collectAsStateWithLifecycle()
@@ -83,8 +88,8 @@ fun MainScreen(
     GreenBackground {
         when (tab) {
             Tab.HOME -> HomeTab(data, now, openBook, openSession, revisit)
-            Tab.LIBRARY -> LibraryTab(data, openBook)
-            Tab.YOU -> YouTab(data, now, openBook, settings)
+            Tab.LIBRARY -> LibraryTab(data, openBook, openSession, openShelf, openTag, openGraph)
+            Tab.YOU -> YouTab(data, now, openBook, settings, openLog)
         }
         FloatingNav(
             selected = tab,
@@ -172,6 +177,29 @@ private fun HomeTab(
         items(reading, key = { it.id }) { book ->
             ReadingCard(book, data, now, open = { openBook(book.id) }, read = { openSession(book.id) })
         }
+        val next = data.upNextBooks().firstOrNull()
+        if (next != null) {
+            item { Eyebrow("Up next", modifier = Modifier.padding(top = 18.dp)) }
+            item {
+                GlassCard(onClick = { openBook(next.id) }, modifier = Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Cover(next, 44.dp)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(next.title, style = MaterialTheme.typography.titleMedium, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (next.author.isNotBlank()) Text(next.author, style = MaterialTheme.typography.bodySmall, color = TextMid, maxLines = 1)
+                            val more = data.upNextBooks().size - 1
+                            if (more > 0) Text("then $more more in your queue", fontSize = 12.sp, color = TextLo, modifier = Modifier.padding(top = 4.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        LimeButton("Start", onClick = {
+                            Repository.setStatus(next.id, BookStatus.READING)
+                            openSession(next.id)
+                        }, height = 40.dp)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -226,86 +254,6 @@ fun ThinProgress(fraction: Float, modifier: Modifier = Modifier) {
     }
 }
 
-// ---------------- Library ----------------
-
-@Composable
-private fun LibraryTab(data: AppData, openBook: (String) -> Unit) {
-    val shelf = data.books.filter { it.status != BookStatus.WANT }
-        .sortedWith(compareBy<Book> { it.status != BookStatus.READING }.thenByDescending { it.finishedAt ?: it.addedAt })
-    val want = data.books.filter { it.status == BookStatus.WANT }
-    val bookCount = shelf.size
-
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
-        modifier = Modifier.fillMaxSize().statusBarsPadding(),
-        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 28.dp, bottom = 130.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Column {
-                Eyebrow("Library")
-                Spacer(Modifier.height(10.dp))
-                val t = data.thoughts.size
-                Headline(
-                    bold = if (t == 1) "1 thought" else "$t thoughts",
-                    light = if (bookCount == 1) "in 1 book." else "in $bookCount books.",
-                    accent = if (bookCount == 1) "1 book" else "$bookCount books",
-                )
-            }
-        }
-        if (data.books.isEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Text("Your books will line up here. Tap + to add one.", color = TextMid, style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-        items(shelf, key = { it.id }) { book ->
-            BookTile(book, data.thoughtsFor(book.id).size) { openBook(book.id) }
-        }
-        if (want.isNotEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Eyebrow("Want to read", modifier = Modifier.padding(top = 10.dp))
-            }
-            items(want, key = { it.id }) { book ->
-                BookTile(book, null) { openBook(book.id) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BookTile(book: Book, thoughts: Int?, onClick: () -> Unit) {
-    Column(Modifier.clickable(onClick = onClick)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
-            CoverFill(book, Modifier.fillMaxSize())
-            if (book.status == BookStatus.FINISHED) {
-                Box(
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(4.dp)
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .background(Dot),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Filled.Check, null, tint = OnLime, modifier = Modifier.size(12.dp)) }
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            book.title,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-            color = TextHi,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (thoughts != null) {
-            Text(if (thoughts == 1) "1 thought" else "$thoughts thoughts", fontSize = 11.sp, color = TextLo)
-        } else if (book.author.isNotBlank()) {
-            Text(book.author, fontSize = 11.sp, color = TextLo, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
 /** Cover that fills whatever box it is given. */
 @Composable
 fun CoverFill(book: Book, modifier: Modifier = Modifier) {
@@ -338,7 +286,7 @@ fun CoverFill(book: Book, modifier: Modifier = Modifier) {
 // ---------------- You ----------------
 
 @Composable
-private fun YouTab(data: AppData, now: Long, openBook: (String) -> Unit, settings: () -> Unit) {
+private fun YouTab(data: AppData, now: Long, openBook: (String) -> Unit, settings: () -> Unit, openLog: () -> Unit) {
     val zone = ZoneId.systemDefault()
     val year = LocalDate.now().year
     val finished = data.books.filter { it.status == BookStatus.FINISHED }
@@ -363,7 +311,9 @@ private fun YouTab(data: AppData, now: Long, openBook: (String) -> Unit, setting
             StatLine(if (totalMins >= 60) "${totalMins / 60} h ${totalMins % 60} m" else "$totalMins m", " of reading.")
         }
 
-        GlassCard(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        StreakCard(data, now, openLog)
+
+        GlassCard(Modifier.fillMaxWidth()) {
             Text("Your $year in books", style = MaterialTheme.typography.labelMedium, color = TextMid)
             Spacer(Modifier.height(6.dp))
             Text(
@@ -408,6 +358,62 @@ private fun YouTab(data: AppData, now: Long, openBook: (String) -> Unit, setting
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = TextMid)
             }
         }
+    }
+}
+
+@Composable
+private fun StreakCard(data: AppData, now: Long, openLog: () -> Unit) {
+    val byDay = Stats.byDay(data.sessions, data.activeTimer, now)
+    val today = LocalDate.now()
+    val streak = Stats.streak(byDay, today)
+    val days = (6 downTo 0).map { today.minusDays(it.toLong()) }
+    val values = days.map { byDay[it] ?: 0L }
+    val maxV = (values.maxOrNull() ?: 0L).coerceAtLeast(1L)
+    val week = values.sum()
+    GlassCard(onClick = openLog, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Reading log", style = MaterialTheme.typography.labelMedium, color = TextMid, modifier = Modifier.weight(1f))
+            Text("See all", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Lime)
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            when (streak) {
+                0 -> "No streak yet"
+                1 -> "1-day streak"
+                else -> "$streak-day streak"
+            },
+            style = MaterialTheme.typography.headlineSmall,
+            color = TextHi,
+        )
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth().height(76.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+            days.forEachIndexed { i, d ->
+                val v = values[i]
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(if (v == 0L) 4.dp else (6 + (v * 48 / maxV)).toInt().dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(
+                                when {
+                                    i == 6 && v > 0L -> Lime
+                                    v > 0L -> Dot.copy(alpha = 0.55f)
+                                    else -> Color(0x1FFFFFFF)
+                                }
+                            ),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(d.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale.getDefault()), fontSize = 11.sp, color = TextMid)
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "${Stats.formatMins(week)} in the last 7 days · ${Stats.formatMins(week / 7)} a day on average",
+            style = MaterialTheme.typography.bodySmall,
+            color = TextMid,
+        )
     }
 }
 

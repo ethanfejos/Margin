@@ -169,9 +169,15 @@ private fun ColumnScope.RevisitItem(thoughtId: String, onGraded: (Srs.Grade) -> 
             }
             Spacer(Modifier.height(12.dp))
             AnchorTitle(if (thought.anchor.isNotBlank()) thought.anchor else "What did you keep here?", size = 17.sp)
+            val tags = app.margin.data.Tags.of(thought)
+            if (tags.isNotEmpty()) {
+                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    tags.take(3).forEach { TagChip(it) }
+                }
+            }
             if (revealed) {
                 Spacer(Modifier.height(10.dp))
-                Text(thought.text, style = ThoughtStyle.copy(color = TextHi))
+                ThoughtText(thought.text, style = ThoughtStyle.copy(color = TextHi))
             }
         }
 

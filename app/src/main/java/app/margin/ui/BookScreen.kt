@@ -51,6 +51,7 @@ import app.margin.data.BookStatus
 import app.margin.data.Exporter
 import app.margin.data.Repository
 import app.margin.data.Srs
+import app.margin.data.Tags
 import app.margin.data.Thought
 import app.margin.share.ShareCard
 import app.margin.ui.theme.TextHi
@@ -66,6 +67,10 @@ fun BookScreen(
     keep: () -> Unit,
     read: () -> Unit,
     revisit: () -> Unit,
+    openShelf: (String) -> Unit,
+    openSet: (String) -> Unit,
+    openTag: (String) -> Unit,
+    openBook: (String) -> Unit,
 ) {
     val data by Repository.data.collectAsStateWithLifecycle()
     val book = data.book(bookId)
@@ -84,6 +89,8 @@ fun BookScreen(
     var editProgress by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var openThought by remember { mutableStateOf<Thought?>(null) }
+    var shelving by remember { mutableStateOf(false) }
+    var setting by remember { mutableStateOf(false) }
 
     GreenBackground(glowY = 0.1f) {
         LazyColumn(
@@ -124,6 +131,14 @@ fun BookScreen(
                                     scope.launch { ShareCard.shareFinishedBook(context, book, thoughts.size, readMillis) }
                                 })
                             }
+                            DropdownMenuItem(text = { Text("Shelves…") }, onClick = {
+                                menu = false
+                                shelving = true
+                            })
+                            DropdownMenuItem(text = { Text(if (book.setId == null) "Add to a multi-volume set…" else "Change its set…") }, onClick = {
+                                menu = false
+                                setting = true
+                            })
                             DropdownMenuItem(text = { Text("Delete book") }, onClick = {
                                 menu = false
                                 confirmDelete = true
@@ -150,6 +165,16 @@ fun BookScreen(
                         }
                     )
                 }
+            }
+
+            item {
+                ShelfRow(
+                    shelves = data.shelvesFor(bookId).map { it.id to it.name },
+                    setLabel = book.setId?.let { sid -> data.set(sid)?.let { "Vol ${book.volume ?: "?"} of ${it.title}" } },
+                    openShelf = openShelf,
+                    openSet = { book.setId?.let(openSet) },
+                    addShelf = { shelving = true },
+                )
             }
 
             item { StatsCard(book, readMillis, thoughts.size) { editProgress = true } }
@@ -182,13 +207,22 @@ fun BookScreen(
                     Eyebrow(chapter, modifier = Modifier.padding(top = 16.dp))
                 }
                 items(list.sortedBy { it.createdAt }, key = { it.id }) { t ->
-                    ThoughtCard(t, data.isDue(t, now), now, more = { openThought = t }, revisit = revisit)
+                    ThoughtCard(
+                        t, data.isDue(t, now), now,
+                        more = { openThought = t },
+                        revisit = revisit,
+                        openTag = openTag,
+                        links = Tags.linked(t, data.thoughts),
+                        openLinked = { other -> if (other.bookId != bookId) openBook(other.bookId) else openThought = other },
+                    )
                 }
             }
         }
     }
 
     if (editProgress) ProgressDialog(book, dismiss = { editProgress = false })
+    if (shelving) ShelvesForBookDialog(data, bookId) { shelving = false }
+    if (setting) SetForBookDialog(data, book) { setting = false }
 
     if (confirmDelete) {
         AlertDialog(
@@ -248,8 +282,18 @@ private fun Stat(value: String, label: String, modifier: Modifier) {
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun ThoughtCard(t: Thought, due: Boolean, now: Long, more: () -> Unit, revisit: () -> Unit) {
+private fun ThoughtCard(
+    t: Thought,
+    due: Boolean,
+    now: Long,
+    more: () -> Unit,
+    revisit: () -> Unit,
+    openTag: (String) -> Unit,
+    links: List<Thought>,
+    openLinked: (Thought) -> Unit,
+) {
     GlassCard(Modifier.fillMaxWidth(), onClick = more) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
@@ -257,7 +301,20 @@ private fun ThoughtCard(t: Thought, due: Boolean, now: Long, more: () -> Unit, r
                     AnchorTitle(t.anchor)
                     Spacer(Modifier.height(8.dp))
                 }
-                Text(t.text, style = ThoughtStyle.copy(fontSize = 14.sp, lineHeight = 21.sp))
+                ThoughtText(t.text, style = ThoughtStyle.copy(fontSize = 14.sp, lineHeight = 21.sp))
+                val tags = Tags.of(t)
+                if (tags.isNotEmpty() || links.isNotEmpty()) {
+                    androidx.compose.foundation.layout.FlowRow(
+                        Modifier.padding(top = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        tags.forEach { tag -> TagChip(tag) { openTag(tag) } }
+                        links.forEach { other ->
+                            Pill("↗ " + other.anchor.ifBlank { other.text.take(24) }, androidx.compose.ui.graphics.Color(0x1CFFFFFF), TextHi, onClick = { openLinked(other) })
+                        }
+                    }
+                }
             }
             IconButton(onClick = more, modifier = Modifier.size(28.dp)) {
                 Icon(Icons.Filled.MoreHoriz, "More", tint = TextMid)
@@ -272,6 +329,28 @@ private fun ThoughtCard(t: Thought, due: Boolean, now: Long, more: () -> Unit, r
                 Eyebrow(Srs.dueLabel(t, now))
             }
         }
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ShelfRow(
+    shelves: List<Pair<String, String>>,
+    setLabel: String?,
+    openShelf: (String) -> Unit,
+    openSet: () -> Unit,
+    addShelf: () -> Unit,
+) {
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (setLabel != null) {
+            Pill(setLabel, app.margin.ui.theme.Lime.copy(alpha = 0.14f), app.margin.ui.theme.Lime, onClick = openSet)
+        }
+        shelves.forEach { (id, name) -> Pill(name, Wood, androidx.compose.ui.graphics.Color(0xFFF4EBDD), onClick = { openShelf(id) }) }
+        Pill("+ Add to shelf", androidx.compose.ui.graphics.Color(0x14FFFFFF), TextMid, onClick = addShelf)
     }
 }
 
@@ -343,7 +422,7 @@ private fun ThoughtDialog(thought: Thought, share: () -> Unit, dismiss: () -> Un
                 }
             } else {
                 Column {
-                    Text(thought.text, style = ThoughtStyle.copy(color = TextHi))
+                    ThoughtText(thought.text, style = ThoughtStyle.copy(color = TextHi))
                     Spacer(Modifier.height(12.dp))
                     if (thought.chapter.isNotBlank()) Eyebrow(thought.chapter)
                     Text(

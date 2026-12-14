@@ -28,6 +28,9 @@ object Exporter {
             }
             appendLine()
             appendLine("$status · ${formatMinutes(mins)} read · ${thoughts.size} thoughts")
+            val shelves = d.shelvesFor(book.id).map { it.name }
+            if (shelves.isNotEmpty()) appendLine("Shelves: ${shelves.joinToString(", ")}")
+            book.setId?.let { d.set(it) }?.let { appendLine("Set: ${it.title}, volume ${book.volume ?: "?"}") }
             appendLine()
             thoughts.groupBy { it.chapter.ifBlank { "No chapter" } }
                 .toSortedMap(chapterOrder)
