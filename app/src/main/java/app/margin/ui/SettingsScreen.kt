@@ -5,6 +5,10 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,6 +40,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -100,6 +106,9 @@ fun SettingsScreen(back: () -> Unit) {
                 checked = data.settings.remindersOn,
                 onChange = { on -> Repository.updateSettings { it.copy(remindersOn = on) } },
             )
+
+            HorizontalDivider()
+            WhileReadingSection()
 
             HorizontalDivider()
             Section("Background sound")
@@ -226,4 +235,147 @@ private fun ToggleRow(
         }
         Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
     }
+}
+
+
+private class AppEntry(val pkg: String, val label: String, val icon: androidx.compose.ui.graphics.ImageBitmap?)
+
+private fun launchableApps(context: android.content.Context): List<AppEntry> {
+    val pm = context.packageManager
+    val intent = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+    return pm.queryIntentActivities(intent, 0)
+        .map { it.activityInfo.packageName }
+        .distinct()
+        .filter { it != context.packageName }
+        .mapNotNull { pkg ->
+            runCatching {
+                val info = pm.getApplicationInfo(pkg, 0)
+                val icon = runCatching { pm.getApplicationIcon(info).toBitmap(72, 72).asImageBitmap() }.getOrNull()
+                AppEntry(pkg, pm.getApplicationLabel(info).toString(), icon)
+            }.getOrNull()
+        }
+        .sortedBy { it.label.lowercase() }
+}
+
+/** First-time suggestions: YouTube Music, Perlego, Kindle and similar, if installed. */
+private fun defaultAllowed(apps: List<AppEntry>): List<String> =
+    apps.filter { a ->
+        a.pkg in app.margin.notify.Focus.suggested ||
+            listOf("perlego", "youtube music", "kindle").any { a.label.lowercase().contains(it) }
+    }.map { it.pkg }
+
+/** Floating + button and Focus mode, with the Android permissions each one needs. */
+@Composable
+private fun WhileReadingSection() {
+    val data by Repository.data.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var refresh by remember { mutableStateOf(0) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { refresh++ }
+    val overlayOk = remember(refresh) { app.margin.notify.SessionService.canDrawOverlays(context) }
+    val dndOk = remember(refresh) { app.margin.notify.Focus.hasDndAccess(context) }
+    val blockerOk = remember(refresh) { app.margin.notify.Focus.blockerEnabled(context) }
+    var picking by remember { mutableStateOf(false) }
+    var apps by remember { mutableStateOf<List<AppEntry>?>(null) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        apps = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { launchableApps(context) }
+    }
+    val allowed = data.settings.allowedApps ?: apps?.let { defaultAllowed(it) } ?: emptyList()
+    val allowedNames = apps?.filter { it.pkg in allowed }?.map { it.label } ?: emptyList()
+
+    fun open(intent: android.content.Intent) {
+        runCatching { context.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    Section("While reading")
+    ToggleRow(
+        title = "Floating + button",
+        body = "A + button floats over other apps, like Perlego, while your timer runs. Tap it to keep a thought without leaving the page. Drag it to the bottom to hide it.",
+        checked = data.settings.floatingButton,
+        onChange = { Repository.setFloatingButton(it) },
+    )
+    if (data.settings.floatingButton && !overlayOk) {
+        SetupRow("Allow Margin to display over other apps") {
+            open(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + context.packageName)))
+        }
+    }
+
+    ToggleRow(
+        title = "Focus mode",
+        body = "While your timer runs: Do Not Disturb, and other apps stay closed except the ones you allow. You can also switch it on the reading screen.",
+        checked = data.settings.focusOn,
+        onChange = { on ->
+            if (on && data.settings.allowedApps == null) apps?.let { Repository.setAllowedApps(defaultAllowed(it)) }
+            Repository.setFocus(on)
+        },
+    )
+    if (data.settings.focusOn) {
+        if (!dndOk) SetupRow("Allow Margin to turn on Do Not Disturb") { open(app.margin.notify.Focus.dndSettingsIntent()) }
+        if (!blockerOk) {
+            SetupRow("Turn on Margin Focus mode in Accessibility") { open(app.margin.notify.Focus.accessibilitySettingsIntent()) }
+            Text(
+                "If Android says it's a restricted setting: open Margin's App info, tap the ⋮ menu, choose Allow restricted settings, then try again.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (dndOk && blockerOk) {
+            Text("All set up.", style = MaterialTheme.typography.bodySmall, color = app.margin.ui.theme.Dot)
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Allowed apps", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (allowedNames.isEmpty()) "Only Margin, your home screen, calls and Settings." else allowedNames.joinToString(", "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = { picking = true }, enabled = apps != null) { Text("Choose") }
+        }
+    }
+
+    if (picking && apps != null) {
+        AllowedAppsDialog(apps!!, allowed.toSet(), dismiss = { picking = false }) {
+            Repository.setAllowedApps(it)
+            picking = false
+        }
+    }
+}
+
+@Composable
+private fun SetupRow(label: String, onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(label) }
+}
+
+@Composable
+private fun AllowedAppsDialog(apps: List<AppEntry>, initial: Set<String>, dismiss: () -> Unit, save: (List<String>) -> Unit) {
+    var chosen by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text("Allowed during Focus") },
+        text = {
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 460.dp)) {
+                items(apps.size) { i ->
+                    val a = apps[i]
+                    val on = a.pkg in chosen
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { chosen = if (on) chosen - a.pkg else chosen + a.pkg }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.Checkbox(checked = on, onCheckedChange = { chosen = if (it) chosen + a.pkg else chosen - a.pkg })
+                        if (a.icon != null) {
+                            androidx.compose.foundation.Image(a.icon, null, Modifier.size(28.dp))
+                            Spacer(Modifier.width(10.dp))
+                        }
+                        Text(a.label, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { save(chosen.toList()) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } },
+    )
 }

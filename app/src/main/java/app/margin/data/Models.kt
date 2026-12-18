@@ -88,6 +88,12 @@ data class Settings(
     val remindersOn: Boolean = true,
     val sound: Sound = Sound.NONE,
     val soundVolume: Float = 0.6f,
+    /** Focus mode: Do Not Disturb plus blocking other apps while the timer runs. */
+    val focusOn: Boolean = false,
+    /** Package names that stay usable during focus. Null until first set up. */
+    val allowedApps: List<String>? = null,
+    /** Floating + button over other apps while the timer runs. */
+    val floatingButton: Boolean = true,
 )
 
 @Serializable

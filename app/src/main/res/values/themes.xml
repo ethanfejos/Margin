@@ -7,6 +7,15 @@
         <item name="android:windowLightStatusBar">false</item>
     </style>
 
+    <style name="Theme.Margin.Overlay" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+
     <color name="paper">#FF041A14</color>
     <color name="ink">#FFEEF1E8</color>
     <color name="accent">#FF0A2A1F</color>

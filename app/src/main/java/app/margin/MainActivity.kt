@@ -131,6 +131,7 @@ class MainActivity : ComponentActivity() {
                             bookId = id,
                             back = { nav.popBackStack() },
                             keep = { nav.navigate("keep/$id") },
+                            openSettings = { nav.navigate("settings") },
                         )
                     }
                     composable("add") {
@@ -181,7 +182,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         // Resume background sound if the app was closed while a session with sound was running.
-        app.margin.notify.SoundService.sync(this)
+        app.margin.notify.SessionService.sync(this)
     }
 
     override fun onNewIntent(intent: Intent) {

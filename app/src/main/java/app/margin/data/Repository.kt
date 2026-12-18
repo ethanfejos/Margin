@@ -2,7 +2,7 @@ package app.margin.data
 
 import android.content.Context
 import app.margin.notify.Notifications
-import app.margin.notify.SoundService
+import app.margin.notify.SessionService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -245,7 +245,7 @@ object Repository {
         val startedAt = System.currentTimeMillis()
         update { it.copy(activeTimer = ActiveTimer(bookId, startedAt)) }
         current.book(bookId)?.let { Notifications.showTimer(appContext, it, startedAt) }
-        SoundService.sync(appContext)
+        SessionService.sync(appContext)
     }
 
     fun stopTimer() {
@@ -259,14 +259,26 @@ object Repository {
             )
         }
         Notifications.cancelTimer(appContext)
-        SoundService.sync(appContext)
+        SessionService.sync(appContext)
     }
 
     // ---------- Background sound ----------
 
     fun setSound(sound: Sound) {
         update { d -> d.copy(settings = d.settings.copy(sound = sound)) }
-        SoundService.sync(appContext)
+        SessionService.sync(appContext)
+    }
+
+    fun setFocus(on: Boolean) {
+        update { d -> d.copy(settings = d.settings.copy(focusOn = on)) }
+        SessionService.sync(appContext)
+    }
+
+    fun setAllowedApps(packages: List<String>) = update { d -> d.copy(settings = d.settings.copy(allowedApps = packages.distinct())) }
+
+    fun setFloatingButton(on: Boolean) {
+        update { d -> d.copy(settings = d.settings.copy(floatingButton = on)) }
+        SessionService.sync(appContext)
     }
 
     fun setSoundVolume(v: Float) = update { d -> d.copy(settings = d.settings.copy(soundVolume = v.coerceIn(0f, 1f))) }
@@ -280,7 +292,7 @@ object Repository {
         val incoming = json.decodeFromString(AppData.serializer(), text)
         Notifications.cancelTimer(appContext)
         update { d -> incoming.copy(settings = d.settings, activeTimer = null) }
-        SoundService.sync(appContext)
+        SessionService.sync(appContext)
         incoming.thoughts.size
     }
 }

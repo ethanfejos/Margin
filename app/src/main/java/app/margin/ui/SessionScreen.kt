@@ -45,7 +45,7 @@ import app.margin.ui.theme.TextMid
  * Keep a thought and pause. Opening it starts the timer for that book.
  */
 @Composable
-fun SessionScreen(bookId: String, back: () -> Unit, keep: () -> Unit) {
+fun SessionScreen(bookId: String, back: () -> Unit, keep: () -> Unit, openSettings: () -> Unit) {
     val data by Repository.data.collectAsStateWithLifecycle()
     val book = data.book(bookId)
     LaunchedEffect(book == null) { if (book == null) back() }
@@ -120,6 +120,8 @@ fun SessionScreen(bookId: String, back: () -> Unit, keep: () -> Unit) {
             Spacer(Modifier.weight(1.3f))
 
             SoundPicker(data.settings.sound)
+            Spacer(Modifier.height(10.dp))
+            FocusSwitch(data.settings.focusOn, openSettings)
             Spacer(Modifier.height(16.dp))
 
             Row(
@@ -166,6 +168,34 @@ private fun SoundPicker(current: app.margin.data.Sound) {
                 if (on) app.margin.ui.theme.OnLime else TextHi,
                 onClick = { Repository.setSound(sound) },
             )
+        }
+    }
+}
+
+
+/** Focus mode on or off for this session, with a nudge to finish setup if Android permissions are missing. */
+@Composable
+private fun FocusSwitch(on: Boolean, openSettings: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var refresh by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { refresh++ }
+    val ready = androidx.compose.runtime.remember(refresh) {
+        app.margin.notify.Focus.hasDndAccess(context) && app.margin.notify.Focus.blockerEnabled(context)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Pill(
+            if (on) "Focus on" else "Focus off",
+            if (on) app.margin.ui.theme.Lime else androidx.compose.ui.graphics.Color(0x1CFFFFFF),
+            if (on) app.margin.ui.theme.OnLime else TextHi,
+            onClick = {
+                if (!on && Repository.current.settings.allowedApps == null) {
+                    Repository.setAllowedApps(app.margin.notify.Focus.suggested)
+                }
+                Repository.setFocus(!on)
+            },
+        )
+        if (on && !ready) {
+            Pill("Finish setup", androidx.compose.ui.graphics.Color(0x1CFFFFFF), app.margin.ui.theme.Lime, onClick = openSettings)
         }
     }
 }

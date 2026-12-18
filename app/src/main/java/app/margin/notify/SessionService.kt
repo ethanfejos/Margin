@@ -1,30 +1,47 @@
 package app.margin.notify
 
+import android.annotation.SuppressLint
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.Build
 import android.os.IBinder
+import android.provider.Settings as AndroidSettings
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import app.margin.QuickKeepActivity
 import app.margin.R
 import app.margin.data.Repository
 import app.margin.data.Sound
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Plays the chosen background sound while the reading timer runs.
- * It holds the timer's own notification, so there is still just one notification.
+ * Runs for as long as the reading timer runs. It holds the timer notification and looks after
+ * everything that belongs to a session: the background sound, the floating + button over other
+ * apps, and Focus mode's Do Not Disturb.
  */
-class SoundService : Service() {
+class SessionService : Service() {
     private val engine = SoundEngine()
+    private var bubble: View? = null
+    private var bubbleParams: WindowManager.LayoutParams? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -33,54 +50,170 @@ class SoundService : Service() {
         val d = Repository.current
         val timer = d.activeTimer
         val book = timer?.let { d.book(it.bookId) }
-        val sound = d.settings.sound
+        val s = d.settings
         val notification = if (timer != null && book != null) {
-            Notifications.buildTimer(this, book, timer.startedAt, label(sound))
+            Notifications.buildTimer(this, book, timer.startedAt, label(s.sound))
         } else {
             NotificationCompat.Builder(this, "timer")
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("Margin")
                 .build()
         }
+        val playing = s.sound != Sound.NONE
+        val types = if (Build.VERSION.SDK_INT >= 34) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or
+                (if (playing) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
+        } else if (Build.VERSION.SDK_INT >= 29) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        } else {
+            0
+        }
         try {
-            ServiceCompat.startForeground(
-                this, Notifications.ID_TIMER, notification,
-                if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0,
-            )
+            ServiceCompat.startForeground(this, Notifications.ID_TIMER, notification, types)
         } catch (_: Exception) {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (timer == null || book == null || sound == Sound.NONE) {
+        if (timer == null || book == null) {
             stopSelf()
             return START_NOT_STICKY
         }
-        engine.start()
+
+        if (playing) engine.start() else engine.stop()
+
+        val wantBubble = s.floatingButton && canDrawOverlays(this) && hiddenForSession != timer.startedAt
+        if (wantBubble) showBubble() else hideBubble()
+
+        if (s.focusOn) Focus.startDnd(this) else Focus.endDnd(this)
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
         engine.stop()
-        val d = Repository.current
-        val timer = d.activeTimer
-        if (timer != null) {
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
-            d.book(timer.bookId)?.let { Notifications.showTimer(this, it, timer.startedAt) }
-        } else {
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-            Notifications.cancelTimer(this)
-        }
+        hideBubble()
+        Focus.endDnd(this)
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        if (Repository.current.activeTimer == null) Notifications.cancelTimer(this)
         super.onDestroy()
     }
 
+    // ---------- Floating + button ----------
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun showBubble() {
+        if (bubble != null) return
+        val wm = getSystemService(WindowManager::class.java) ?: return
+        val dm = resources.displayMetrics
+        val size = (56 * dm.density).toInt()
+        val view = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0xFFD7E6A3.toInt())
+                setStroke((2 * dm.density).toInt(), 0x3310241A)
+            }
+            elevation = 8 * dm.density
+            contentDescription = "Keep a thought"
+            addView(
+                ImageView(context).apply {
+                    setImageResource(R.drawable.ic_plus)
+                    setColorFilter(0xFF10241A.toInt())
+                },
+                FrameLayout.LayoutParams((26 * dm.density).toInt(), (26 * dm.density).toInt(), Gravity.CENTER),
+            )
+        }
+        val params = WindowManager.LayoutParams(
+            size, size,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = lastX ?: (dm.widthPixels - size - (12 * dm.density).toInt())
+            y = lastY ?: (dm.heightPixels * 0.62f).toInt()
+        }
+        val slop = ViewConfiguration.get(this).scaledTouchSlop
+        var downX = 0f
+        var downY = 0f
+        var startX = 0
+        var startY = 0
+        var dragging = false
+        view.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX; downY = e.rawY
+                    startX = params.x; startY = params.y
+                    dragging = false
+                    v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(80).start()
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = e.rawX - downX
+                    val dy = e.rawY - downY
+                    if (!dragging && (abs(dx) > slop || abs(dy) > slop)) dragging = true
+                    if (dragging) {
+                        params.x = (startX + dx).toInt()
+                        params.y = (startY + dy).toInt()
+                        runCatching { wm.updateViewLayout(v, params) }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(80).start()
+                    if (!dragging) {
+                        if (e.actionMasked == MotionEvent.ACTION_UP) openQuickKeep()
+                    } else if (params.y > dm.heightPixels - size * 2.5f) {
+                        // Dropped at the bottom: hide until the next session.
+                        hiddenForSession = Repository.current.activeTimer?.startedAt
+                        hideBubble()
+                        Toast.makeText(this, "Hidden until your next session", Toast.LENGTH_SHORT).show()
+                    } else {
+                        // Snap to the nearest side.
+                        params.x = if (params.x + size / 2 < dm.widthPixels / 2) (8 * dm.density).toInt()
+                        else dm.widthPixels - size - (8 * dm.density).toInt()
+                        runCatching { wm.updateViewLayout(v, params) }
+                        lastX = params.x
+                        lastY = params.y
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+        try {
+            wm.addView(view, params)
+            bubble = view
+            bubbleParams = params
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun hideBubble() {
+        val v = bubble ?: return
+        runCatching { getSystemService(WindowManager::class.java)?.removeView(v) }
+        bubble = null
+        bubbleParams = null
+    }
+
+    private fun openQuickKeep() {
+        startActivity(
+            Intent(this, QuickKeepActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        )
+    }
+
     companion object {
-        /** Starts or stops playback to match the timer and the chosen sound. */
+        private var lastX: Int? = null
+        private var lastY: Int? = null
+        private var hiddenForSession: Long? = null
+
+        fun canDrawOverlays(context: Context): Boolean = AndroidSettings.canDrawOverlays(context)
+
+        /** Starts the service while the timer runs, stops it when the timer stops, and refreshes it on changes. */
         fun sync(context: Context) {
             val d = Repository.current
-            val intent = Intent(context, SoundService::class.java)
-            val want = d.activeTimer != null && d.settings.sound != Sound.NONE
+            val intent = Intent(context, SessionService::class.java)
             try {
-                if (want) ContextCompat.startForegroundService(context, intent) else context.stopService(intent)
+                if (d.activeTimer != null) ContextCompat.startForegroundService(context, intent) else context.stopService(intent)
             } catch (_: Exception) {
                 // Android refuses to start it from the background; it starts next time the app is opened.
             }

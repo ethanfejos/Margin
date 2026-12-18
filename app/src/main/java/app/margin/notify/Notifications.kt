@@ -88,6 +88,11 @@ object Notifications {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setContentIntent(openApp(context, "session/${book.id}"))
+            .addAction(0, "Keep a thought", PendingIntent.getActivity(
+                context, 7,
+                Intent(context, app.margin.QuickKeepActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            ))
             .addAction(0, "Stop", stop)
             .build()
     }
